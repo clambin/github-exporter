@@ -1,6 +1,6 @@
 module github.com/clambin/github-exporter
 
-go 1.26.0
+go 1.27
 
 require (
 	codeberg.org/clambin/go-common/httputils v0.5.1
