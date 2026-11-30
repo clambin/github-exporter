@@ -5,7 +5,7 @@ go 1.27
 require (
 	codeberg.org/clambin/go-common/httputils v0.5.1
 	codeberg.org/clambin/go-common/set v0.6.0
-	github.com/google/go-github/v89 v89.0.0
+	github.com/google/go-github/v93 v93.0.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
