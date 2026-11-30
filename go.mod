@@ -1,6 +1,6 @@
 module github.com/clambin/github-exporter
 
-go 1.26
+go 1.26.0
 
 require (
 	codeberg.org/clambin/go-common/httputils v0.5.0
@@ -10,7 +10,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.11.1
-	golang.org/x/oauth2 v0.36.0
+	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.22.0
 )
 
