@@ -14,20 +14,20 @@ Binaries are available on the [release](https://github.com/clambin/github-export
 The following command-line arguments can be passed:
 
 ```
-Usage:
-  github-exporter [flags]
+Usage: github-exporter [flags]
 
 Flags:
-      --config string   Configuration file
-      --debug           Log debug messages
-  -h, --help            help for github-exporter
-  -v, --version         version for github-exporter
+  -h, --help                                         Show context-sensitive help.
+  -v, --version                                      Print the application version and exit
+  -c, --config="/etc/github-exporter/config.yaml"    Path to configuration file
+      --debug
+      --addr=":9090"                                 Prometheus scraper address
+      --repos.user=REPOS.USER,...                    GitHub users to collect
+      --repos.repos=REPOS.REPOS,...                  GitHub repositories to collect
+      --repos.include-archived                       include archives repos
+      --git.token=STRING                             GitHub token for API calls ($GITHUB_EXPORTER_GIT.TOKEN)
+      --git.cache=1h                                 Cache duration```
 ```
-
-By default, github-monitor looks for the configuration file (`config.yaml`) in the following locations:
-- `/etc/github-exporter`
-- `$HOME/.github-exporter`
-- `.`
 
 ### Configuration
 The configuration file contains the following options:
@@ -54,13 +54,6 @@ git:
   token: <your-token>
   # cache specifies how long to cache GitHub information.  
   cache: 1h
-```
-
-Any value in the configuration file may be overriden by setting an environment variable with a prefix `GITHUB_EXPORTER_`.
-E.g. to override the git token, set the following variable:
-
-```
-export GITHUB_EXPORTER_GIT.TOKEN="your-token"
 ```
 
 ## Prometheus metrics

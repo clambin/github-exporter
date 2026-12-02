@@ -3,7 +3,7 @@ on:
   push:
     branches:
       - main
-      - refactor
+      - kong
 permissions:
   contents: read
   packages: write

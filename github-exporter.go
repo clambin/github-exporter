@@ -1,54 +1,83 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
+	"codeberg.org/clambin/go-common/httputils"
 	"codeberg.org/clambin/go-common/httputils/metrics"
+	kongu "codeberg.org/clambin/go-common/kongu"
+	"github.com/alecthomas/kong"
+	kongyaml "github.com/alecthomas/kong-yaml"
 	"github.com/clambin/github-exporter/internal/collector"
 	"github.com/clambin/github-exporter/internal/stats"
 	"github.com/clambin/github-exporter/internal/stats/github"
 	"github.com/clambin/github-exporter/limiter"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 	"golang.org/x/oauth2"
 )
 
 var (
-	configFilename string
-	version        = "change-me"
-	cmd            = &cobra.Command{
-		Use:     "github-exporter",
-		Short:   "Prometheus exporter for GitHub repositories",
-		Run:     Main,
-		Version: version,
-	}
+	version = "change-me"
 )
 
 func main() {
-	if err := cmd.Execute(); err != nil {
-		slog.Error("failed to start", "err", err)
-		os.Exit(1)
-	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	cli := CLI{Version: version}
+	kctx := kong.Parse(&cli,
+		kong.Name("github-exporter"),
+		kong.Configuration(kongu.EnvFirst(kongu.Dotted(kongyaml.Loader))),
+		kong.BindTo(ctx, (*context.Context)(nil)),
+		kong.Vars{"version": version},
+	)
+	kctx.FatalIfErrorf(kctx.Run(ctx, &cli))
+
 }
 
-func Main(cmd *cobra.Command, _ []string) {
-	var opts slog.HandlerOptions
+type Configuration struct {
+	Debug bool
+	Addr  string           `default:":9090" help:"Prometheus scraper address"`
+	Repos ReposConfig      `embed:"" prefix:"repos." envprefix:"REPOS."`
+	Git   GitConfiguration `embed:"" prefix:"git." envprefix:"GIT."`
+}
 
-	if viper.GetBool("debug") {
-		opts.Level = slog.LevelDebug
+type ReposConfig struct {
+	User            []string `help:"GitHub users to collect"`
+	Repos           []string `help:"GitHub repositories to collect"`
+	IncludeArchived bool     `help:"include archives repos"`
+}
+
+type GitConfiguration struct {
+	Token string        `env:"TOKEN" help:"GitHub token for API calls"`
+	Cache time.Duration `default:"1h" help:"Cache duration"`
+}
+
+type CLI struct {
+	VersionFlag   kong.VersionFlag `name:"version" short:"v" help:"Print the application version and exit"`
+	Version       string           `kong:"-"`
+	ConfigPath    kong.ConfigFlag  `name:"config" short:"c" default:"/etc/github-exporter/config.yaml" help:"Path to configuration file"`
+	Configuration Configuration    `embed:"" envprefix:"GITHUB_EXPORTER_"`
+}
+
+func (c *CLI) Run(ctx context.Context) error {
+	var opts *slog.HandlerOptions
+	if c.Configuration.Debug {
+		opts = &slog.HandlerOptions{Level: slog.LevelDebug}
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, &opts))
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, opts))
 
-	logger.Info(cmd.Name()+" started", "version", cmd.Version, "cache", viper.GetDuration("git.cache"))
+	logger.Info("github-exporter started", "version", c.Version, "cache", c.Configuration.Git.Cache, "token", c.Configuration.Git.Token)
 
-	ctx := cmd.Context()
 	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: viper.GetString("git.token")},
+		&oauth2.Token{AccessToken: c.Configuration.Git.Token},
 	)
 	tc := oauth2.NewClient(ctx, ts)
 
@@ -70,53 +99,22 @@ func Main(cmd *cobra.Command, _ []string) {
 		logger.Error("failed to create github client", "err", err)
 		os.Exit(1)
 	}
-	c := collector.Collector{
+	prometheus.MustRegister(&collector.Collector{
 		Client: stats.Client{
 			GitHubClient: ghc,
 			Logger:       logger.With("component", "github"),
 		},
-		Users:           viper.GetStringSlice("repos.user"),
-		Repos:           viper.GetStringSlice("repos.repo"),
-		IncludeArchived: viper.GetBool("repos.archived"),
-		Lifetime:        viper.GetDuration("git.cache"),
+		Users:           c.Configuration.Repos.User,
+		Repos:           c.Configuration.Repos.Repos,
+		IncludeArchived: c.Configuration.Repos.IncludeArchived,
+		Lifetime:        c.Configuration.Git.Cache,
 		Logger:          logger.With("component", "collector"),
-	}
-	prometheus.MustRegister(&c)
+	})
 
-	http.Handle("/metrics", promhttp.Handler())
-	_ = http.ListenAndServe(viper.GetString("addr"), nil)
-}
-
-func init() {
-	cobra.OnInitialize(initConfig)
-	cmd.Flags().StringVar(&configFilename, "config", "", "Configuration file")
-	cmd.Flags().Bool("debug", false, "Log debug messages")
-	_ = viper.BindPFlag("debug", cmd.Flags().Lookup("debug"))
-}
-
-func initConfig() {
-	if configFilename != "" {
-		viper.SetConfigFile(configFilename)
-	} else {
-		viper.AddConfigPath("/etc/github-exporter/")
-		viper.AddConfigPath("$HOME/.github-exporter")
-		viper.AddConfigPath(".")
-		viper.SetConfigName("config")
-	}
-
-	viper.SetDefault("debug", false)
-	viper.SetDefault("addr", ":9090")
-	viper.SetDefault("repos.user", []string{})
-	viper.SetDefault("repos.repo", []string{})
-	viper.SetDefault("repos.archived", false)
-	viper.SetDefault("git.token", "")
-	viper.SetDefault("git.cache", time.Hour)
-
-	viper.SetEnvPrefix("GITHUB_EXPORTER")
-	viper.AutomaticEnv()
-
-	if err := viper.ReadInConfig(); err != nil {
-		slog.Error("failed to read config file", "err", err)
-		os.Exit(1)
-	}
+	mux := http.DefaultServeMux
+	mux.Handle("/metrics", promhttp.Handler())
+	return httputils.RunServer(ctx, &http.Server{
+		Addr:    c.Configuration.Addr,
+		Handler: mux,
+	})
 }
