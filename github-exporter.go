@@ -31,7 +31,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	cli := CLI{Version: version}
+	var cli CLI
 	kctx := kong.Parse(&cli,
 		kong.Name("github-exporter"),
 		kong.Configuration(kongu.EnvFirst(kongu.Dotted(kongyaml.Loader))),
@@ -39,14 +39,13 @@ func main() {
 		kong.Vars{"version": version},
 	)
 	kctx.FatalIfErrorf(kctx.Run(ctx, &cli))
-
 }
 
 type Configuration struct {
-	Debug bool
 	Addr  string           `default:":9090" help:"Prometheus scraper address"`
-	Repos ReposConfig      `embed:"" prefix:"repos." envprefix:"REPOS."`
 	Git   GitConfiguration `embed:"" prefix:"git." envprefix:"GIT."`
+	Repos ReposConfig      `embed:"" prefix:"repos." envprefix:"REPOS."`
+	Debug bool
 }
 
 type ReposConfig struct {
@@ -61,20 +60,22 @@ type GitConfiguration struct {
 }
 
 type CLI struct {
-	VersionFlag   kong.VersionFlag `name:"version" short:"v" help:"Print the application version and exit"`
-	Version       string           `kong:"-"`
 	ConfigPath    kong.ConfigFlag  `name:"config" short:"c" default:"/etc/github-exporter/config.yaml" help:"Path to configuration file"`
 	Configuration Configuration    `embed:"" envprefix:"GITHUB_EXPORTER_"`
+	VersionFlag   kong.VersionFlag `name:"version" short:"v" help:"Print the application version and exit"`
 }
 
-func (c *CLI) Run(ctx context.Context) error {
+func (c *CLI) Run(ctx context.Context, kCtx *kong.Context) error {
 	var opts *slog.HandlerOptions
 	if c.Configuration.Debug {
 		opts = &slog.HandlerOptions{Level: slog.LevelDebug}
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, opts))
 
-	logger.Info("github-exporter started", "version", c.Version, "cache", c.Configuration.Git.Cache, "token", c.Configuration.Git.Token)
+	logger.Info("github-exporter started",
+		slog.String("version", kCtx.Model.Vars()["version"]),
+		slog.Duration("cache", c.Configuration.Git.Cache),
+	)
 
 	ts := oauth2.StaticTokenSource(
 		&oauth2.Token{AccessToken: c.Configuration.Git.Token},

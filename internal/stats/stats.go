@@ -28,8 +28,8 @@ type GitHubClient interface {
 func (c Client) GetRepoStats(ctx context.Context, users []string, repos []string) ([]github.RepoStats, error) {
 	var wg sync.WaitGroup
 	type result struct {
-		stats github.RepoStats
 		err   error
+		stats github.RepoStats
 	}
 	ch := make(chan result)
 
