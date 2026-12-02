@@ -7,13 +7,13 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"codeberg.org/clambin/go-common/httputils"
 	"codeberg.org/clambin/go-common/httputils/metrics"
 	kongu "codeberg.org/clambin/go-common/kongu"
 	"github.com/alecthomas/kong"
 	kongyaml "github.com/alecthomas/kong-yaml"
+	"github.com/clambin/github-exporter/internal/cmd"
 	"github.com/clambin/github-exporter/internal/collector"
 	"github.com/clambin/github-exporter/internal/stats"
 	"github.com/clambin/github-exporter/internal/stats/github"
@@ -41,28 +41,10 @@ func main() {
 	kctx.FatalIfErrorf(kctx.Run(ctx, &cli))
 }
 
-type Configuration struct {
-	Addr  string           `default:":9090" help:"Prometheus scraper address"`
-	Git   GitConfiguration `embed:"" prefix:"git." envprefix:"GIT."`
-	Repos ReposConfig      `embed:"" prefix:"repos." envprefix:"REPOS."`
-	Debug bool
-}
-
-type ReposConfig struct {
-	User            []string `help:"GitHub users to collect"`
-	Repos           []string `help:"GitHub repositories to collect"`
-	IncludeArchived bool     `help:"include archives repos"`
-}
-
-type GitConfiguration struct {
-	Token string        `env:"TOKEN" help:"GitHub token for API calls"`
-	Cache time.Duration `default:"1h" help:"Cache duration"`
-}
-
 type CLI struct {
-	ConfigPath    kong.ConfigFlag  `name:"config" short:"c" default:"/etc/github-exporter/config.yaml" help:"Path to configuration file"`
-	Configuration Configuration    `embed:"" envprefix:"GITHUB_EXPORTER_"`
-	VersionFlag   kong.VersionFlag `name:"version" short:"v" help:"Print the application version and exit"`
+	ConfigPath    kong.ConfigFlag   `name:"config" short:"c" default:"/etc/github-exporter/config.yaml" help:"Path to configuration file"`
+	Configuration cmd.Configuration `embed:"" envprefix:"GITHUB_EXPORTER_"`
+	VersionFlag   kong.VersionFlag  `name:"version" short:"v" help:"Print the application version and exit"`
 }
 
 func (c *CLI) Run(ctx context.Context, kCtx *kong.Context) error {
@@ -72,10 +54,7 @@ func (c *CLI) Run(ctx context.Context, kCtx *kong.Context) error {
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, opts))
 
-	logger.Info("github-exporter started",
-		slog.String("version", kCtx.Model.Vars()["version"]),
-		slog.Duration("cache", c.Configuration.Git.Cache),
-	)
+	logger.Info("github-exporter started", slog.String("version", kCtx.Model.Vars()["version"]))
 
 	ts := oauth2.StaticTokenSource(
 		&oauth2.Token{AccessToken: c.Configuration.Git.Token},
