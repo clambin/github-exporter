@@ -56,7 +56,6 @@ func (c collector) Collect(ch chan<- prometheus.Metric) {
 	}
 
 	for _, repoStat := range stats {
-		c.logger.Debug("repo found", "repo", repoStat.Name)
 		archived := fmt.Sprintf("%v", repoStat.Archived)
 		ch <- prometheus.MustNewConstMetric(metrics["stars"], prometheus.GaugeValue, float64(repoStat.Stars), repoStat.Name, archived)
 		ch <- prometheus.MustNewConstMetric(metrics["forks"], prometheus.GaugeValue, float64(repoStat.Forks), repoStat.Name, archived)
