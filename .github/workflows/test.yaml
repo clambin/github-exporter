@@ -4,7 +4,9 @@ on:
     branches-ignore:
       - main
       - datasource
-  pull_request_target:
+  pull_request:
+    branches:
+      - main
 permissions:
   contents: read
 jobs:
