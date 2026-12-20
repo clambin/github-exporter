@@ -2,8 +2,6 @@ codeberg.org/clambin/go-common/httputils v0.5.1 h1:Uj2JB4JstOhJIp9tKwlzsQjY8D+FR
 codeberg.org/clambin/go-common/httputils v0.5.1/go.mod h1:HLt+R1Lu8EvHdZ6nlMr/aYMT+5CqCXdo3zSTvdzeZRY=
 codeberg.org/clambin/go-common/kongu v0.1.0 h1:9J2ncRey2XWqsAarE9ivOMJ6QgBQOZz5ILZCh+EKNfU=
 codeberg.org/clambin/go-common/kongu v0.1.0/go.mod h1:T/9duBA0oOBAFWB2PmDJZoURqU5xRdTi4zF+phcML48=
-codeberg.org/clambin/go-common/set v0.6.0 h1:R+Pe98XsmW3sdMtBZ/G/FKsgeeynhbqoCTrL+pGApUQ=
-codeberg.org/clambin/go-common/set v0.6.0/go.mod h1:PRd4gka5V+Tn3BmUkXkEjUGlEsLjCqKOFjG1inc+Zpc=
 codeberg.org/clambin/go-common/testutils v0.7.2 h1:6dwCCfhCRbUXPxwBtVMg3/Pi7wV2mS9ZN2ExUCtI11A=
 codeberg.org/clambin/go-common/testutils v0.7.2/go.mod h1:9tB1/HAyA9ypRrY/nCB1uCs/xXbArm/XOtLbUhD0W6g=
 github.com/alecthomas/assert/v2 v2.11.0 h1:2Q9r3ki8+JYXvGsDyBXwH3LcJ+WK5D0gc5E8vS6K3D0=

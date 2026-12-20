@@ -5,7 +5,6 @@ go 1.27
 require (
 	codeberg.org/clambin/go-common/httputils v0.5.1
 	codeberg.org/clambin/go-common/kongu v0.1.0
-	codeberg.org/clambin/go-common/set v0.6.0
 	github.com/alecthomas/kong v1.17.0
 	github.com/alecthomas/kong-yaml v0.2.0
 	github.com/google/go-github/v93 v93.0.0
