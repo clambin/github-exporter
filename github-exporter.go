@@ -27,13 +27,14 @@ var (
 )
 
 type Configuration struct {
-	Addr  string           `default:":9090" help:"Prometheus scraper address"`
-	Git   GitConfiguration `embed:"" prefix:"git." envprefix:"GIT."`
-	Repos ReposConfig      `embed:"" prefix:"repos." envprefix:"REPOS."`
-	Debug bool
+	Addr      string                `default:":9090" help:"Prometheus scraper address"`
+	Git       GitConfiguration      `embed:"" prefix:"git." envprefix:"GIT."`
+	Repos     ReposConfiguration    `embed:"" prefix:"repos." envprefix:"REPOS."`
+	Endpoints EndpointConfiguration `embed:"" prefix:"endpoints." envprefix:"ENDPOINTS."`
+	Debug     bool
 }
 
-type ReposConfig struct {
+type ReposConfiguration struct {
 	User            []string `help:"GitHub users to collect"`
 	Repos           []string `help:"GitHub repositories to collect"`
 	IncludeArchived bool     `help:"include archives repos"`
@@ -42,6 +43,11 @@ type ReposConfig struct {
 type GitConfiguration struct {
 	Token string        `env:"TOKEN" help:"GitHub token for API calls"`
 	Cache time.Duration `default:"15m" help:"Cache duration"`
+}
+
+type EndpointConfiguration struct {
+	Metrics    bool `default:"true" help:"Report GitHub stats as Prometheus metrics"`
+	Datasource bool `default:"true" help:"Report GitHub stats as datasource"`
 }
 
 type CLI struct {
@@ -100,11 +106,22 @@ func (c *CLI) Run(ctx context.Context, kCtx *kong.Context) error {
 		clientOptions...,
 	)
 
-	prometheus.MustRegister(statsCollector.Collector(logger.With("component", "collector")))
+	var reporters int
+	if c.Configuration.Endpoints.Metrics {
+		prometheus.MustRegister(statsCollector.Collector(logger.With("component", "collector")))
+		reporters++
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", promhttp.Handler())
-	mux.Handle("/datasource", statsCollector.Handler(logger.With("component", "datasource")))
+	if c.Configuration.Endpoints.Datasource {
+		mux.Handle("/datasource", statsCollector.Handler(logger.With("component", "datasource")))
+		reporters++
+	}
+
+	if reporters == 0 {
+		logger.Warn("no reporters enabled")
+	}
 
 	return httputils.RunServer(ctx, &http.Server{
 		Addr:    c.Configuration.Addr,
