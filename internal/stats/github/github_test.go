@@ -37,7 +37,7 @@ func TestClient_GetRepoStats(t *testing.T) {
 		repos: map[string]*github.Repository{
 			"user/repo": {
 				Owner:           &github.User{Name: new("user")},
-				Name:            new("repo"),
+				FullName:        new("user/repo"),
 				ForksCount:      new(1),
 				OpenIssuesCount: new(2),
 				StargazersCount: new(4),
@@ -50,7 +50,7 @@ func TestClient_GetRepoStats(t *testing.T) {
 	repos, err := c.GetRepoStats(ctx, "user", "repo")
 	assert.NoError(t, err)
 	assert.Equal(t, RepoStats{
-		Name:         "repo",
+		Name:         "user/repo",
 		Stars:        4,
 		Issues:       2,
 		PullRequests: 0,
@@ -100,7 +100,7 @@ func (f fakeRepositories) ListByUser(_ context.Context, _ string, options *githu
 	return page.repo, page.resp, nil
 }
 
-func (f fakeRepositories) Get(ctx context.Context, s1 string, s2 string) (*github.Repository, *github.Response, error) {
+func (f fakeRepositories) Get(_ context.Context, s1 string, s2 string) (*github.Repository, *github.Response, error) {
 	repo, found := f.repos[s1+"/"+s2]
 	if !found {
 		return nil, nil, errors.New("repo not found")

@@ -60,7 +60,7 @@ func (c Client) GetUserRepoNames(ctx context.Context, user string) (repos []stri
 }
 
 func (c Client) GetUserReposPage(ctx context.Context, user string, page int) (repoNames []string, nextPage int, err error) {
-	opt := github.RepositoryListByUserOptions{ListOptions: github.ListOptions{Page: page, PerPage: recordsPerPage}}
+	opt := github.RepositoryListByUserOptions{Page: page, PerPage: recordsPerPage}
 
 	var repos []*github.Repository
 	var resp *github.Response
@@ -79,7 +79,7 @@ func (c Client) GetRepoStats(ctx context.Context, user string, repo string) (Rep
 	var repoStats RepoStats
 	r, _, err := c.Get(ctx, user, repo)
 	if err == nil {
-		repoStats.Name = r.GetName()
+		repoStats.Name = r.GetFullName()
 		repoStats.Stars = r.GetStargazersCount()
 		repoStats.Issues = r.GetOpenIssuesCount()
 		repoStats.Forks = r.GetForksCount()
@@ -103,7 +103,7 @@ func (c Client) GetPullRequestCount(ctx context.Context, user string, repo strin
 }
 
 func (c Client) GetPullRequestCountPage(ctx context.Context, user string, repo string, page int) (prCount int, nextPage int, err error) {
-	opt := &github.PullRequestListOptions{ListOptions: github.ListOptions{Page: page, PerPage: recordsPerPage}}
+	opt := &github.PullRequestListOptions{Page: page, PerPage: recordsPerPage}
 	var prs []*github.PullRequest
 	var resp *github.Response
 	if prs, resp, err = c.List(ctx, user, repo, opt); err == nil {

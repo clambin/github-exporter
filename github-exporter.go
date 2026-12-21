@@ -7,14 +7,13 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"codeberg.org/clambin/go-common/httputils"
 	"codeberg.org/clambin/go-common/httputils/metrics"
 	kongu "codeberg.org/clambin/go-common/kongu"
 	"github.com/alecthomas/kong"
 	kongyaml "github.com/alecthomas/kong-yaml"
-	"github.com/clambin/github-exporter/internal/cmd"
-	"github.com/clambin/github-exporter/internal/collector"
 	"github.com/clambin/github-exporter/internal/stats"
 	"github.com/clambin/github-exporter/internal/stats/github"
 	"github.com/clambin/github-exporter/limiter"
@@ -27,24 +26,34 @@ var (
 	version = "change-me"
 )
 
-func main() {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
+type Configuration struct {
+	Addr      string                `default:":9090" help:"Prometheus scraper address"`
+	Git       GitConfiguration      `embed:"" prefix:"git." envprefix:"GIT."`
+	Repos     ReposConfiguration    `embed:"" prefix:"repos." envprefix:"REPOS."`
+	Endpoints EndpointConfiguration `embed:"" prefix:"endpoints." envprefix:"ENDPOINTS."`
+	Debug     bool
+}
 
-	var cli CLI
-	kctx := kong.Parse(&cli,
-		kong.Name("github-exporter"),
-		kong.Configuration(kongu.EnvFirst(kongu.Dotted(kongyaml.Loader))),
-		kong.BindTo(ctx, (*context.Context)(nil)),
-		kong.Vars{"version": version},
-	)
-	kctx.FatalIfErrorf(kctx.Run(ctx, &cli))
+type ReposConfiguration struct {
+	User            []string `help:"GitHub users to collect"`
+	Repos           []string `help:"GitHub repositories to collect"`
+	IncludeArchived bool     `help:"include archives repos"`
+}
+
+type GitConfiguration struct {
+	Token string        `env:"TOKEN" help:"GitHub token for API calls"`
+	Cache time.Duration `default:"15m" help:"Cache duration"`
+}
+
+type EndpointConfiguration struct {
+	Metrics    bool `default:"true" help:"Report GitHub stats as Prometheus metrics"`
+	Datasource bool `default:"true" help:"Report GitHub stats as datasource"`
 }
 
 type CLI struct {
-	ConfigPath    kong.ConfigFlag   `name:"config" short:"c" default:"/etc/github-exporter/config.yaml" help:"Path to configuration file"`
-	Configuration cmd.Configuration `embed:"" envprefix:"GITHUB_EXPORTER_"`
-	VersionFlag   kong.VersionFlag  `name:"version" short:"v" help:"Print the application version and exit"`
+	ConfigPath    kong.ConfigFlag  `name:"config" short:"c" default:"/etc/github-exporter/config.yaml" help:"Path to configuration file"`
+	Configuration Configuration    `embed:"" envprefix:"GITHUB_EXPORTER_"`
+	VersionFlag   kong.VersionFlag `name:"version" short:"v" help:"Print the application version and exit"`
 }
 
 func (c *CLI) Run(ctx context.Context, kCtx *kong.Context) error {
@@ -79,22 +88,57 @@ func (c *CLI) Run(ctx context.Context, kCtx *kong.Context) error {
 		logger.Error("failed to create github client", "err", err)
 		os.Exit(1)
 	}
-	prometheus.MustRegister(&collector.Collector{
-		Client: stats.Client{
-			GitHubClient: ghc,
-			Logger:       logger.With("component", "github"),
-		},
-		Users:           c.Configuration.Repos.User,
-		Repos:           c.Configuration.Repos.Repos,
-		IncludeArchived: c.Configuration.Repos.IncludeArchived,
-		Lifetime:        c.Configuration.Git.Cache,
-		Logger:          logger.With("component", "collector"),
-	})
 
-	mux := http.DefaultServeMux
+	var clientOptions []stats.Option
+	if !c.Configuration.Repos.IncludeArchived {
+		logger.Debug("excluding archived repositories")
+		clientOptions = append(clientOptions, stats.WithExcludeArchived())
+	}
+	if c.Configuration.Git.Cache > 0 {
+		logger.Debug("using cache", "retention", c.Configuration.Git.Cache)
+		clientOptions = append(clientOptions, stats.WithCache(c.Configuration.Git.Cache))
+	}
+
+	statsCollector := stats.New(
+		ghc,
+		c.Configuration.Repos.User,
+		c.Configuration.Repos.Repos,
+		clientOptions...,
+	)
+
+	var reporters int
+	if c.Configuration.Endpoints.Metrics {
+		prometheus.MustRegister(statsCollector.Collector(logger.With("component", "collector")))
+		reporters++
+	}
+
+	mux := http.NewServeMux()
 	mux.Handle("/metrics", promhttp.Handler())
+	if c.Configuration.Endpoints.Datasource {
+		mux.Handle("/datasource", statsCollector.Handler(logger.With("component", "datasource")))
+		reporters++
+	}
+
+	if reporters == 0 {
+		logger.Warn("no reporters enabled")
+	}
+
 	return httputils.RunServer(ctx, &http.Server{
 		Addr:    c.Configuration.Addr,
 		Handler: mux,
 	})
+}
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	var cli CLI
+	kctx := kong.Parse(&cli,
+		kong.Name("github-exporter"),
+		kong.Configuration(kongu.EnvFirst(kongu.Dotted(kongyaml.Loader))),
+		kong.BindTo(ctx, (*context.Context)(nil)),
+		kong.Vars{"version": version},
+	)
+	kctx.FatalIfErrorf(kctx.Run(ctx, &cli))
 }
