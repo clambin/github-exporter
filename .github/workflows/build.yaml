@@ -17,8 +17,6 @@ permissions:
 jobs:
   test:
     uses: ./.github/workflows/test.yaml
-    secrets:
-      codecov-token: ${{ secrets.CODECOV_TOKEN }}
   build:
     needs:
       - test
