@@ -3,13 +3,20 @@ on:
   push:
     branches:
       - main
-      - datasource
+      - resources
+  workflow_call:
+    inputs:
+      tags:
+        type: string
+        required: false
+        default: |
+          type=sha
 permissions:
   contents: read
   packages: write
 jobs:
   test:
-    uses: clambin/workflows/.github/workflows/test.yaml@main
+    uses: ./.github/workflows/test.yaml@main
     secrets:
       codecov-token: ${{ secrets.CODECOV_TOKEN }}
   build:
@@ -18,4 +25,4 @@ jobs:
     uses: clambin/workflows/.github/workflows/build.yaml@main
     with:
       image: ghcr.io/clambin/github-exporter
-      dockerfile: Dockerfile
+      tags: "${{ inputs.tags || 'type=sha' }}"
